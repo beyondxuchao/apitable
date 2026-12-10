@@ -37,6 +37,19 @@ The HTTP call is made by a native Rust client, so the browser same-origin policy
 
 ![Dark mode](docs/screenshots/dark.png)
 
+## Download
+
+Prebuilt Windows x64 binaries live in [`release/`](release/):
+
+| Build | File | Size | Notes |
+| --- | --- | --- | --- |
+| Installer | `ApiTableStudio-0.1.0-x64-setup.exe` | 2.4 MB | NSIS installer, adds a Start menu entry and an uninstaller |
+| Portable | `ApiTableStudio-0.1.0-x64-portable.exe` | 5.5 MB | Single executable, nothing to install |
+
+Both need the WebView2 runtime, which ships with Windows 10 and 11.
+
+> Windows SmartScreen warns on first launch because the binaries are not code-signed. Choose **More info → Run anyway**.
+
 ## Tech stack
 
 | Layer | Choice |
