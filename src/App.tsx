@@ -556,7 +556,6 @@ function Workspace({ dark, onToggleTheme }: WorkspaceProps) {
   const [rawOpen, setRawOpen] = useState(false)
   const [rawText, setRawText] = useState('')
   const [rawTab, setRawTab] = useState('body')
-  const [detailRow, setDetailRow] = useState<Record<string, unknown> | null>(null)
 
   const rows = useMemo<Record<string, unknown>[]>(
     () => (result?.rows ?? []).map((row, index) => ({ ...row, __idx: index })),
@@ -1230,12 +1229,6 @@ function Workspace({ dark, onToggleTheme }: WorkspaceProps) {
                           dataSource={filteredRows}
                           rowKey="__idx"
 components={{ header: { cell: ResizableTitle } }}
-                            onRow={(record) => ({
-                              onClick: () => {
-                                const { __idx, ...rest } = record as any
-                                setDetailRow(rest)
-                              },
-                            })}
                             scroll={{ x: 'max-content', y: 'calc(100vh - 250px)' }}
                           pagination={{
                             current: currentPage,
@@ -1438,24 +1431,6 @@ components={{ header: { cell: ResizableTitle } }}
           ]}
         />
       </Modal>
-
-      <Drawer
-        title="Row detail"
-        width={560}
-        open={!!detailRow}
-        onClose={() => setDetailRow(null)}
-        styles={{ body: { padding: 12 } }}
-      >
-        {detailRow && (
-          <div className="json-view" style={{ maxHeight: 'calc(100vh - 120px)' }}>
-            <JsonView
-              data={detailRow}
-              shouldExpandNode={() => true}
-              style={dark ? darkStyles : defaultStyles}
-            />
-          </div>
-        )}
-      </Drawer>
 
       {historyDrawer}
       </div>

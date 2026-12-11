@@ -15,7 +15,6 @@ API Table Studio does one thing: point it at an endpoint, get a table you can wo
 - **Automatic flattening** — nested objects become `user.login`, object arrays become `labels[].name`, wrapper keys such as `data.list` are located without configuration.
 - **Type-aware columns** — numbers get range filters, dates get a date picker and readable formatting, short repeated values get checkboxes. Free text, URLs and images stay display-only.
 - **Column control** — resize by dragging the header edge, reorder by dragging in the column panel, hide what you do not need. Widths and order persist.
-- **Row detail** — click a row to inspect its full JSON, useful for long fields.
 - **Batch requests** — one parameter, many values, four requests in flight, merged into a single table with a source column.
 - **Auto paginate** — walks `page` until a page comes back short or empty.
 - **Variables** — define `{{host}}` and `{{token}}` once and reference them in the URL, params, headers and body.
@@ -43,8 +42,8 @@ Prebuilt Windows x64 binaries live in [`release/`](release/):
 
 | Build | File | Size | Notes |
 | --- | --- | --- | --- |
-| Installer | `ApiTableStudio-0.1.1-x64-setup.exe` | 2.4 MB | NSIS installer, adds a Start menu entry and an uninstaller |
-| Portable | `ApiTableStudio-0.1.1-x64-portable.exe` | 5.5 MB | Single executable, nothing to install |
+| Installer | `ApiTableStudio-0.1.2-x64-setup.exe` | 2.4 MB | NSIS installer, adds a Start menu entry and an uninstaller |
+| Portable | `ApiTableStudio-0.1.2-x64-portable.exe` | 5.5 MB | Single executable, nothing to install |
 
 Both need the WebView2 runtime, which ships with Windows 10 and 11.
 
