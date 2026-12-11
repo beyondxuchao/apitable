@@ -1,6 +1,6 @@
 [package]
 name = "api-table-studio"
-version = "0.1.0"
+version = "0.1.1"
 description = "API field analyzer and local table viewer"
 authors = ["shuxg"]
 edition = "2021"

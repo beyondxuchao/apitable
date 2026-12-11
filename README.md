@@ -43,8 +43,8 @@ Prebuilt Windows x64 binaries live in [`release/`](release/):
 
 | Build | File | Size | Notes |
 | --- | --- | --- | --- |
-| Installer | `ApiTableStudio-0.1.0-x64-setup.exe` | 2.4 MB | NSIS installer, adds a Start menu entry and an uninstaller |
-| Portable | `ApiTableStudio-0.1.0-x64-portable.exe` | 5.5 MB | Single executable, nothing to install |
+| Installer | `ApiTableStudio-0.1.1-x64-setup.exe` | 2.4 MB | NSIS installer, adds a Start menu entry and an uninstaller |
+| Portable | `ApiTableStudio-0.1.1-x64-portable.exe` | 5.5 MB | Single executable, nothing to install |
 
 Both need the WebView2 runtime, which ships with Windows 10 and 11.
 

@@ -208,56 +208,124 @@ function LinkCell({ url, label }: { url: string; label?: string }) {
 
 const imageCache = new Map<string, string>()
 
-function ImageLink({ url }: { url: string }) {
-  return (
-    <a
-      className="cell-image-link"
-      title={url}
-      onClick={(event) => {
-        event.preventDefault()
-        event.stopPropagation()
-        void openExternal(url)
-      }}
-    >
-      <PictureOutlined />
-      <span>Image</span>
-    </a>
-  )
+/** 同时下载的图片数量上限，避免几百行表格一次发起大量请求。 */
+const MAX_IMAGE_REQUESTS = 6
+let imagesInFlight = 0
+const imageQueue: Array<() => void> = []
+
+function acquireImageSlot(): Promise<void> {
+  if (imagesInFlight < MAX_IMAGE_REQUESTS) {
+    imagesInFlight += 1
+    return Promise.resolve()
+  }
+  return new Promise((resolve) => {
+    imageQueue.push(() => {
+      imagesInFlight += 1
+      resolve()
+    })
+  })
 }
 
-function ImageCell({ url, enabled }: { url: string; enabled: boolean }) {
+function releaseImageSlot(): void {
+  imagesInFlight -= 1
+  const next = imageQueue.shift()
+  if (next) next()
+}
+
+/** 1x1 透明像素，占位用，避免隐藏的 Image 组件预加载真实图片。 */
+const TRANSPARENT_PIXEL =
+  'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
+
+function ImageCell({ url }: { url: string }) {
   const [src, setSrc] = useState<string | null>(() => imageCache.get(url) ?? null)
-  const [failed, setFailed] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [open, setOpen] = useState(false)
+  const retrying = useRef(false)
 
   useEffect(() => {
-    if (!enabled || src || failed) return
+    if (src || error) return
     let alive = true
-    invoke<string>('fetch_image', { url })
-      .then((data) => {
+    void (async () => {
+      await acquireImageSlot()
+      try {
+        const data = await invoke<string>('fetch_image', { url })
         imageCache.set(url, data)
         if (alive) setSrc(data)
-      })
-      .catch(() => {
-        if (alive) setFailed(true)
-      })
+      } catch (e) {
+        if (alive) setError(e instanceof Error ? e.message : String(e))
+      } finally {
+        releaseImageSlot()
+      }
+    })()
     return () => {
       alive = false
     }
-  }, [url, src, failed, enabled])
+  }, [url, src, error])
 
-  if (!enabled || failed) return <ImageLink url={url} />
-  if (!src) return <span className="cell-thumb-pending" />
+  /** 之前失败过的地址，点击时再取一次；成功后这个单元格直接换成缩略图。 */
+  const retry = () => {
+    if (retrying.current) return
+    retrying.current = true
+    void (async () => {
+      try {
+        const data = await invoke<string>('fetch_image', { url })
+        imageCache.set(url, data)
+        setSrc(data)
+        setError(null)
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e))
+      } finally {
+        retrying.current = false
+      }
+    })()
+  }
+
+  const openPreview = (event: React.MouseEvent) => {
+    event.preventDefault()
+    event.stopPropagation()
+    setOpen(true)
+    if (!src) retry()
+  }
+
+  if (!src && !error) return <span className="cell-thumb-pending" />
+
   return (
-    <span onClick={(event) => event.stopPropagation()}>
+    <>
+      {src ? (
+        <img
+          className="cell-thumb"
+          src={src}
+          width={64}
+          height={36}
+          title="Click to enlarge"
+          style={{
+            objectFit: 'cover',
+            borderRadius: 4,
+            border: '1px solid var(--app-border)',
+            cursor: 'zoom-in',
+          }}
+          onClick={openPreview}
+        />
+      ) : (
+        <a
+          className="cell-image-link"
+          title={error ? `${url}\n${error}` : url}
+          onClick={openPreview}
+        >
+          <PictureOutlined />
+          <span>Image</span>
+        </a>
+      )}
       <Image
-        className="cell-thumb"
-        src={src}
-        width={64}
-        height={36}
-        style={{ objectFit: 'cover', borderRadius: 4 }}
-        preview={{ src, mask: false }}
+        src={src ?? TRANSPARENT_PIXEL}
+        style={{ display: 'none' }}
+        preview={{
+          visible: open,
+          src: src ?? url,
+          onVisibleChange: (value) => setOpen(value),
+        }}
       />
-    </span>
+    </>
   )
 }
 
@@ -385,12 +453,12 @@ function ColumnRow({
   )
 }
 
-function Cell({ value, allowImages }: { value: unknown; allowImages: boolean }) {
+function Cell({ value }: { value: unknown }) {
   const raw = value === null || value === undefined ? '' : String(value)
   if (!raw) return <span className="cell-empty">—</span>
 
   if (URL_PATTERN.test(raw)) {
-    if (IMAGE_PATTERN.test(raw)) return <ImageCell url={raw} enabled={allowImages} />
+    if (IMAGE_PATTERN.test(raw)) return <ImageCell url={raw} />
     return <LinkCell url={raw} />
   }
 
@@ -517,7 +585,6 @@ function Workspace({ dark, onToggleTheme }: WorkspaceProps) {
 
   const columns: any[] = useMemo(() => {
     if (!result) return []
-    const allowImages = rows.length <= 100
     return orderedColumns
       .filter((col) => !hidden.includes(col.key))
       .map((col, index) => {
@@ -540,7 +607,7 @@ function Workspace({ dark, onToggleTheme }: WorkspaceProps) {
               })
             },
           }),
-          render: (text: unknown) => <Cell value={text} allowImages={allowImages} />,
+          render: (text: unknown) => <Cell value={text} />,
         }
 
         if (kind === 'number') {
@@ -566,7 +633,7 @@ function Workspace({ dark, onToggleTheme }: WorkspaceProps) {
           base.render = (text: unknown) => {
             const time = parseDate(text)
             return time === null ? (
-              <Cell value={text} allowImages={allowImages} />
+              <Cell value={text} />
             ) : (
               <span className="cell-date" title={String(text)}>
                 {formatDate(time)}

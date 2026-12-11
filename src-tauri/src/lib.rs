@@ -218,27 +218,49 @@ fn get_raw(state: tauri::State<'_, AppState>) -> Result<String, String> {
 /// 通过 Rust 侧下载图片并转成 data URL，绕开 WebView 的请求限制。
 #[tauri::command]
 async fn fetch_image(state: tauri::State<'_, AppState>, url: String) -> Result<String, String> {
+    let parsed = reqwest::Url::parse(&url).map_err(|e| format!("Bad URL: {}", e))?;
+    let origin = format!(
+        "{}://{}/",
+        parsed.scheme(),
+        parsed.host_str().unwrap_or_default()
+    );
+
     let response = state
         .client
         .get(&url)
+        .header(
+            reqwest::header::USER_AGENT,
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        )
+        .header(reqwest::header::REFERER, origin)
+        .header(
+            reqwest::header::ACCEPT,
+            "image/avif,image/webp,image/png,image/*,*/*;q=0.8",
+        )
         .send()
         .await
         .map_err(|e| format!("Request failed: {}", e))?;
 
-    if !response.status().is_success() {
-        return Err(format!("HTTP {}", response.status()));
+    let status = response.status();
+    if !status.is_success() {
+        return Err(format!("HTTP {}", status.as_u16()));
+    }
+
+    if let Some(length) = response.content_length() {
+        if length > MAX_IMAGE_BYTES as u64 {
+            return Err(format!(
+                "Image too large ({:.1} MB)",
+                length as f64 / 1_048_576.0
+            ));
+        }
     }
 
     let content_type = response
         .headers()
         .get(reqwest::header::CONTENT_TYPE)
         .and_then(|value| value.to_str().ok())
-        .unwrap_or("image/jpeg")
+        .unwrap_or("")
         .to_string();
-
-    if !content_type.starts_with("image/") {
-        return Err("Not an image".into());
-    }
 
     let bytes = response
         .bytes()
@@ -246,12 +268,48 @@ async fn fetch_image(state: tauri::State<'_, AppState>, url: String) -> Result<S
         .map_err(|e| format!("Read failed: {}", e))?;
 
     if bytes.len() > MAX_IMAGE_BYTES {
-        return Err("Image too large".into());
+        return Err(format!(
+            "Image too large ({:.1} MB)",
+            bytes.len() as f64 / 1_048_576.0
+        ));
     }
+
+    let mime = if content_type.starts_with("image/") {
+        content_type
+            .split(';')
+            .next()
+            .unwrap_or("image/jpeg")
+            .trim()
+            .to_string()
+    } else if content_type.is_empty() || content_type.starts_with("application/octet-stream") {
+        guess_image_mime(&url).to_string()
+    } else {
+        return Err(format!("Not an image ({})", content_type));
+    };
 
     use base64::Engine;
     let encoded = base64::engine::general_purpose::STANDARD.encode(&bytes);
-    Ok(format!("data:{};base64,{}", content_type, encoded))
+    Ok(format!("data:{};base64,{}", mime, encoded))
+}
+
+/// 服务端没给 content-type 时，按扩展名推断 MIME。
+fn guess_image_mime(url: &str) -> &'static str {
+    let lower = url.to_lowercase();
+    if lower.contains(".png") {
+        "image/png"
+    } else if lower.contains(".gif") {
+        "image/gif"
+    } else if lower.contains(".webp") {
+        "image/webp"
+    } else if lower.contains(".bmp") {
+        "image/bmp"
+    } else if lower.contains(".svg") {
+        "image/svg+xml"
+    } else if lower.contains(".avif") {
+        "image/avif"
+    } else {
+        "image/jpeg"
+    }
 }
 
 /// 把文本写到指定路径（用于导出原始响应）。
